@@ -1,0 +1,304 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id             String             @id @default(uuid())
+  name           String
+  description    String?
+price          Float
+  imageUrl       String?
+categoryId     String
+  category       Category           @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  status         ProductStatus      @default(AVAILABLE)
+  availableDays  Int[]              @default([0, 1, 2, 3, 4, 5, 6])
+  weight         Float?
+serves         Int?
+  productionType ProductionType?
+  markedAsNewAt  DateTime?
+orderItems     OrderItem[]
+  addonGroups    AddonGroup[]
+  createdAt      DateTime           @default(now())
+  promotions     Promotion[]
+  updatedAt      DateTime           @updatedAt
+  components     ProductComponent[]
+}
+
+model AddonGroup {
+  id          String   @id @default(uuid())
+  name        String
+  required    Boolean  @default(false)
+minQuantity Int      @default(0)
+  maxQuantity Int      @default(1)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  addons      Addon[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Addon {
+  id              String         @id @default(uuid())
+  name            String
+description     String?
+  price           Float
+  imageUrl        String?
+weight          Float?
+addonGroupId    String
+  addonGroup      AddonGroup     @relation(fields: [addonGroupId], references: [id], onDelete: Cascade)
+  orderItemAddons OrderItemAddon[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model Category {
+  id       String    @id @default(uuid())
+  name     String    @unique
+  position Int?
+products Product[]
+}
+
+model Order {
+  id               String        @id @default(uuid())
+  dailyOrderNumber Int?
+customerName     String
+  customerPhone    String
+  deliveryAddress  String?
+total            Float
+  status           OrderStatus   @default(PENDING)
+  deliveryType     DeliveryType  @default(DELIVERY)
+  paymentMethod    String?
+changeFor        Float?
+  items            OrderItem[]
+  deliveryZoneId   String?
+deliveryZone     DeliveryZone? @relation(fields: [deliveryZoneId], references: [id])
+  deliveryFee      Float?
+notes            String?
+discountAmount   Float?        @default(0)
+  promotionId      String?
+promotion        Promotion?    @relation(fields: [promotionId], references: [id])
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model OrderItem {
+  id             String           @id @default(uuid())
+  quantity       Int
+  price          Float
+order          Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId        String
+  product        Product          @relation(fields: [productId], references: [id])
+  productId      String
+  addons         OrderItemAddon[]
+  notes          String?
+discountAmount Float?           @default(0)
+}
+
+model OrderItemAddon {
+  id          String    @id @default(uuid())
+  quantity    Int
+  price       Float
+  orderItemId String
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  addonId     String
+  addon       Addon     @relation(fields: [addonId], references: [id], onDelete: Cascade)
+}
+
+model DeliveryZone {
+  id          String   @id @default(uuid())
+name        String   @unique
+  deliveryFee Float
+  isActive    Boolean  @default(false)
+  orders      Order[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Promotion {
+  id            String       @id @default(uuid())
+  name          String
+  description   String?
+discountType  DiscountType
+  discountValue Float
+  isActive      Boolean      @default(true)
+  isFeatured    Boolean      @default(false)
+  requiresCode  Boolean      @default(false)
+promoCode     String?      @unique
+  startDate     DateTime?
+  endDate       DateTime?
+usageLimit    Int?
+  usageCount    Int          @default(0)
+
+  // CAMPOS DE FRETE GRÁTIS ADICIONADOS
+  isFreeShipping          Boolean @default(false)
+  minSpendForFreeShipping Float?
+
+  products      Product[]
+  orders        Order[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model Supplier {
+  id        String          @id @default(uuid())
+name      String          @unique
+  phone     String?
+cnpj      String?         @unique
+  items     StockItem[]
+  movements StockMovement[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+model StockItem {
+  id                 String          @id @default(uuid())
+  name               String          @unique
+quantity           Float
+  unit               StockUnit
+  totalValue         Float
+  expiryDate         DateTime?
+isNonPerishable    Boolean         @default(false)
+  productType        StockProductType
+  supplierId         String
+  supplier           Supplier        @relation(fields: [supplierId], references: [id])
+minQuantityAlert   Float?
+  minExpiryAlertDays Int?
+  movements          StockMovement[]
+  portions           StockPortion[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+}
+
+model StockPortion {
+  id                String             @id @default(uuid())
+name              String
+  quantity          Float
+  unit              WeightUnit
+  stockItemId       String
+  stockItem         StockItem          @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+  productComponents ProductComponent[]
+
+  @@unique([name, stockItemId])
+}
+
+model StockMovement {
+id          String        @id @default(uuid())
+  type        MovementType
+  quantity    Float
+  unit        WeightUnit
+  value       Float?
+reason      String?
+  createdAt   DateTime      @default(now())
+  stockItemId String
+  stockItem   StockItem     @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+  supplierId  String?
+supplier    Supplier?     @relation(fields: [supplierId], references: [id])
+}
+
+model ProductComponent {
+  productId      String
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockPortionId String
+  stockPortion   StockPortion   @relation(fields: [stockPortionId], references: [id], onDelete: Cascade)
+
+  @@id([productId, stockPortionId])
+}
+
+model FinancialCategory {
+  id      String           @id @default(uuid())
+  name    String           @unique
+  type    FinancialEntryType
+  entries FinancialEntry[]
+}
+
+model FinancialEntry {
+  id         String            @id @default(uuid())
+  description String
+  amount     Float
+  type       FinancialEntryType
+  date       DateTime
+  categoryId String
+  category   FinancialCategory @relation(fields: [categoryId], references: [id])
+  invoiceUrl String? // Para o link da nota fiscal
+  createdAt  DateTime          @default(now())
+}
+
+enum FinancialEntryType {
+  INCOME // Entrada
+  EXPENSE // Saída
+}
+
+enum OrderStatus {
+  PENDING
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELED
+  RETURNED
+}
+
+enum ProductStatus {
+  AVAILABLE
+  PAUSED
+  SOLD_OUT
+}
+
+enum ProductionType {
+  VEGAN
+  NATURAL
+  VEGETARIAN
+  SEMI_PROCESSED
+  PROCESSED
+}
+
+enum DiscountType {
+  PERCENTAGE
+FIXED
+}
+
+enum StockUnit {
+  G
+  KG
+  UN
+  L
+  ML
+}
+
+enum StockProductType {
+  VERDURAS
+  LEGUMES
+  FRUTAS
+  CEREAIS
+  RAIZES_E_TUBERCULOS
+  CARNES
+  OVOS
+  LEITE_E_DERIVADOS
+  OLEAGINOSAS_E_SEMENTES
+  BEBIDAS
+  OLEOS_E_GORDURAS
+  MOLHOS_PRONTOS
+  SUCOS_PRONTOS
+}
+
+enum WeightUnit {
+  G
+  MG
+  L
+  ML
+  UN
+}
+
+enum MovementType {
+  ENTRADA
+  SAIDA
+}
+
+enum DeliveryType {
+  DELIVERY
+  PICKUP
+}

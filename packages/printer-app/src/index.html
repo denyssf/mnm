@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>MNM Impressão</title>
+    <style>
+      body { font-family: sans-serif; padding: 20px; }
+      #status.connected { color: green; font-weight: bold; }
+      #status.disconnected { color: red; font-weight: bold; }
+    </style>
+  </head>
+  <body>
+    <h1>App de Impressão MNM</h1>
+    <p>Aguardando novos pedidos...</p>
+    <p id="status" class="disconnected">Desconectado</p>
+
+    <script>
+      const { ipcRenderer } = require("electron");
+      const { io } = require("socket.io-client");
+
+      const statusElement = document.getElementById('status');
+      const socket = io('http://localhost:3001');
+
+      socket.on('connect', () => {
+        statusElement.textContent = 'Conectado';
+        statusElement.className = 'connected';
+      });
+
+      socket.on('disconnect', () => {
+        statusElement.textContent = 'Desconectado';
+        statusElement.className = 'disconnected';
+      });
+
+      socket.on('print_order', async (order) => {
+        console.log('PEDIDO RECEBIDO! Preparando para impressão...', order);
+
+        // 1. Carregar o template da comanda
+        const response = await fetch('./receipt.html');
+        const templateHtml = await response.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(templateHtml, 'text/html');
+
+        // 2. Preencher os dados do pedido
+        doc.getElementById('customerName').textContent = order.customerName;
+        doc.getElementById('orderDate').textContent = new Date(order.createdAt).toLocaleString('pt-BR');
+        doc.getElementById('orderId').textContent = order.id.substring(0, 7);
+        doc.getElementById('totalPrice').textContent = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(order.totalPrice);
+
+        const itemsTbody = doc.getElementById('items');
+        order.items.forEach(item => {
+          const row = itemsTbody.insertRow();
+          row.className = 'item-row';
+          row.innerHTML = `
+            <td>${item.quantity}x ${item.product.name}</td>
+            <td></td>
+            <td>${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(item.price * item.quantity)}</td>
+          `;
+        });
+
+        // 3. Enviar o HTML pronto para o processo principal imprimir
+        const finalHtml = doc.documentElement.outerHTML;
+        ipcRenderer.invoke('print-receipt', finalHtml);
+      });
+    </script>
+  </body>
+</html>
